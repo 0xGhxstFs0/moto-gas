@@ -1,0 +1,18 @@
+{
+  "name": "moto-gas",
+  "version": "1.0.0",
+  "description": "App para controlar gasolina, rendimiento y mantenimiento de motocicleta",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/filesystem": "^6.0.4",
+    "@capacitor/share": "^6.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

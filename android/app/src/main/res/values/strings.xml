@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Moto Gas</string>
+    <string name="title_activity_main">Moto Gas</string>
+    <string name="package_name">com.motogas.app</string>
+    <string name="custom_url_scheme">com.motogas.app</string>
+</resources>
