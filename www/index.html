@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14161a">
-<title>Moto Gas · Control de Gasolina</title>
+<title>Control de gasolina para moto</title>
 <link rel="icon" href="icon-192.png">
 <style>
   :root{
@@ -144,8 +144,8 @@
 
   <header>
     <div class="id">
-      <img class="logo" src="logo.png" alt="logo">
-      <div class="moto"><b id="motoNameDisplay">Mi Moto</b> · Gasolina</div>
+      <img class="logo" src="logo.png" alt="logo" onerror="this.style.display='none'">
+      <div class="moto">Control de <b>gasolina</b></div>
     </div>
     <button class="gear" id="btnConfig">⚙</button>
   </header>
@@ -169,10 +169,10 @@
     </div>
 
     <div class="grid2">
+      <div class="stat-card"><div class="label">VIAJE DESDE ÚLTIMA CARGA</div><div class="value" id="tripKm">-- <small>km</small></div></div>
       <div class="stat-card"><div class="label">ODÓMETRO GLOBAL</div><div class="value" id="globalKm">0 <small>km</small></div></div>
       <div class="stat-card"><div class="label">KM RESTANTES EST.</div><div class="value" id="kmRestantes">0 <small>km</small></div></div>
       <div class="stat-card"><div class="label">RENDIMIENTO ACTUAL</div><div class="value" id="kmlActual">-- <small>km/L</small></div></div>
-      <div class="stat-card"><div class="label">TOTAL RECORRIDO</div><div class="value" id="totalKmVal">0 <small>km</small></div></div>
     </div>
 
     <div class="action-row">
@@ -320,7 +320,7 @@
     <div class="field"><label>Costo ($)</label><input type="number" inputmode="decimal" step="0.5" id="inputServiceCost" placeholder="ej. 350"></div>
     <div class="field"><label>Avisar de nuevo en cuántos km (opcional)</label><input type="number" inputmode="decimal" id="inputServiceInterval" placeholder="ej. 3000"></div>
     <div class="field"><label>O en cuántos meses (opcional, avisa lo que pase primero)</label><input type="number" inputmode="decimal" id="inputServiceMonths" placeholder="ej. 6"></div>
-    <div class="field"><label>Notas (opcional)</label><textarea id="inputServiceNotes" rows="2" placeholder="ej. aceite 20W-50, taller mecánico"></textarea></div>
+    <div class="field"><label>Notas (opcional)</label><textarea id="inputServiceNotes" rows="2" placeholder="ej. aceite 20W-50, taller de Juan"></textarea></div>
     <div class="sheet-actions">
       <button class="btn btn-danger" id="deleteServiceBtn" style="display:none;">Eliminar</button>
       <button class="btn btn-secondary" data-close="sheetService">Cancelar</button>
@@ -350,7 +350,6 @@
 <div class="overlay" id="sheetConfig">
   <div class="sheet">
     <h3>Configuración de la moto</h3>
-    <div class="field"><label>Nombre de tu moto</label><input type="text" id="inputMotoName" placeholder="ej. Mi Moto"></div>
     <div class="field"><label>Capacidad del tanque (L)</label><input type="number" inputmode="decimal" step="0.1" id="inputTank"></div>
     <div class="field"><label>Rendimiento de respaldo (km/L)</label><input type="number" inputmode="decimal" step="0.1" id="inputKmL"></div>
     <div class="field"><label>Nivel bajo (amarillo) desde (%)</label><input type="number" inputmode="decimal" id="inputWarnYellow"></div>
@@ -378,7 +377,7 @@
 const STORAGE_KEY = 'motogas_v3';
 
 const defaultData = {
-  config: { motoName: 'Mi Moto', tankCapacity: 10, kmPerLiter: 30, warnYellow: 35, warnRed: 15, lastBackupISO: null },
+  config: { tankCapacity: 10, kmPerLiter: 30, warnYellow: 35, warnRed: 15, lastBackupISO: null },
   fills: [], services: [], kmLog: []
 };
 
@@ -387,10 +386,7 @@ function loadData(){
     const raw = localStorage.getItem(STORAGE_KEY);
     if(!raw) return structuredClone(defaultData);
     const p = JSON.parse(raw);
-    return {
-      config: {...defaultData.config, ...p.config},
-      fills: p.fills || [], services: p.services || [], kmLog: p.kmLog || []
-    };
+    return { config: {...defaultData.config, ...p.config}, fills: p.fills || [], services: p.services || [], kmLog: p.kmLog || [] };
   }catch(e){ return structuredClone(defaultData); }
 }
 function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
@@ -421,7 +417,7 @@ function recompute(){
     ...data.kmLog.map(k=>({dateISO:k.dateISO, km:k.km, type:'km', ref:k}))
   ].sort((a,b)=> new Date(a.dateISO) - new Date(b.dateISO));
 
-  let prevKm = null, prevLiters = data.config.tankCapacity, lastFullKm = null;
+  let prevKm = null, prevLiters = data.config.tankCapacity, lastFullKm = null, lastFillKm = null;
   const fullKmLHistory = [];
   const weekly = {};
   const levelSeries = [];
@@ -443,6 +439,7 @@ function recompute(){
     }
     const tPoint = new Date(p.dateISO).getTime();
     if(p.type === 'fill') levelSeries.push({t: tPoint, liters: prevLiters, fill: false});
+    if(p.type === 'fill') lastFillKm = p.km;
     if(p.type === 'fill'){
       const f = p.ref;
       if(f.full){
@@ -464,6 +461,7 @@ function recompute(){
 
   return {
     currentKm: prevKm || 0,
+    tripSinceLastFill: lastFillKm === null ? null : Math.max(0, (prevKm || 0) - lastFillKm),
     remainingLiters: Math.max(0, Math.min(data.config.tankCapacity, prevLiters)),
     effectiveKmL: fullKmLHistory.length ? avgLast(fullKmLHistory,5) : data.config.kmPerLiter,
     fullKmLHistory, weekly, totalKm, levelSeries,
@@ -474,7 +472,6 @@ function recompute(){
 const CIRC = 2 * Math.PI * 82;
 
 function render(){
-  document.getElementById('motoNameDisplay').textContent = data.config.motoName || 'Mi Moto';
   const r = recompute();
   const pct = data.config.tankCapacity > 0 ? (r.remainingLiters / data.config.tankCapacity) : 0;
   const kmRestantes = r.remainingLiters * r.effectiveKmL;
@@ -485,7 +482,7 @@ function render(){
   document.getElementById('globalKm').innerHTML = Math.round(r.currentKm) + ' <small>km</small>';
   document.getElementById('kmRestantes').innerHTML = Math.round(kmRestantes) + ' <small>km</small>';
   document.getElementById('kmlActual').innerHTML = r.effectiveKmL.toFixed(1) + ' <small>km/L</small>';
-  document.getElementById('totalKmVal').innerHTML = Math.round(r.totalKm) + ' <small>km</small>';
+  document.getElementById('tripKm').innerHTML = (r.tripSinceLastFill === null ? '--' : Math.round(r.tripSinceLastFill)) + ' <small>km</small>';
 
   const arc = document.getElementById('gaugeArc');
   arc.setAttribute('stroke-dasharray', CIRC.toFixed(1));
@@ -993,7 +990,6 @@ document.getElementById('calcTrip').addEventListener('click', ()=>{
 
 // ---------- config ----------
 document.getElementById('btnConfig').addEventListener('click', ()=>{
-  document.getElementById('inputMotoName').value = data.config.motoName || '';
   document.getElementById('inputTank').value = data.config.tankCapacity;
   document.getElementById('inputKmL').value = data.config.kmPerLiter;
   document.getElementById('inputWarnYellow').value = data.config.warnYellow;
@@ -1005,14 +1001,12 @@ document.getElementById('btnConfig').addEventListener('click', ()=>{
   openSheet('sheetConfig');
 });
 document.getElementById('saveConfig').addEventListener('click', ()=>{
-  const motoName = document.getElementById('inputMotoName').value.trim() || 'Mi Moto';
   const tank = parseFloat(document.getElementById('inputTank').value);
   const kml = parseFloat(document.getElementById('inputKmL').value);
   const wy = parseFloat(document.getElementById('inputWarnYellow').value);
   const wr = parseFloat(document.getElementById('inputWarnRed').value);
   if(isNaN(tank) || tank <= 0 || isNaN(kml) || kml <= 0){ toast('Revisa los valores'); return; }
   if(isNaN(wy) || isNaN(wr) || wr < 1 || wy > 90 || wr >= wy){ toast('El rojo debe ser menor que el amarillo (entre 1% y 90%)'); return; }
-  data.config.motoName = motoName;
   data.config.tankCapacity = tank; data.config.kmPerLiter = kml;
   data.config.warnYellow = wy; data.config.warnRed = wr;
   saveData(); render(); closeSheet('sheetConfig');
@@ -1052,7 +1046,7 @@ document.getElementById('btnExportMes').addEventListener('click', ()=>{
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#14161a'; ctx.fillRect(0,0,c.width,c.height);
   ctx.fillStyle = '#ff7a1a'; ctx.font = 'bold 30px sans-serif';
-  ctx.fillText((data.config.motoName || 'Mi Moto') + ' · Resumen', 40, 70);
+  ctx.fillText('Control de gasolina · Resumen', 40, 70);
   ctx.fillStyle = '#8b919a'; ctx.font = '20px sans-serif';
   ctx.fillText(monthName.charAt(0).toUpperCase()+monthName.slice(1), 40, 105);
 
